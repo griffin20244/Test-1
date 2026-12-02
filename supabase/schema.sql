@@ -167,7 +167,9 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if new.role is distinct from old.role and not public.is_admin() then
+  -- A null auth.uid() denotes a trusted SQL Editor / migration context.
+  -- Authenticated users can only change roles when they are already administrators.
+  if auth.uid() is not null and new.role is distinct from old.role and not public.is_admin() then
     raise exception 'Only an administrator can change account roles';
   end if;
   return new;
