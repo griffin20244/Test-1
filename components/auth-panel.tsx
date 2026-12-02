@@ -29,6 +29,23 @@ export default function AuthPanel(){
     }catch(e){setError(e instanceof Error?e.message:"ارسال پیوند بازیابی ناموفق بود.");}
     finally{setBusy(false);}
   }
+  async function continueAfterAuth(accessToken:string){
+    if(params.get("next")==="checkout"){
+      const planId=params.get("plan");
+      if(planId==="monthly"||planId==="quarterly"){
+        const response=await fetch("/api/payments/zarinpal",{
+          method:"POST",
+          headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},
+          body:JSON.stringify({planId})
+        });
+        const payload=await response.json();
+        if(!response.ok)throw new Error(payload.error||"ساخت درخواست پرداخت ناموفق بود.");
+        window.location.assign(payload.url);
+        return;
+      }
+    }
+    router.push("/dashboard");
+  }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();setError("");setSuccess("");
     if(!isSupabaseConfigured){setError("اتصال پایگاه داده تنظیم نشده است. مراحل README را انجام بده.");return;}
@@ -40,12 +57,11 @@ export default function AuthPanel(){
         const {data,error:err}=await sb.auth.signUp({email,password,options:{data:{full_name:name}}});
         if(err)throw err;
         if(!data.session){setSuccess("حساب ساخته شد. ایمیل خود را برای تأیید حساب بررسی کن؛ سپس وارد شو.");setMode("login");}
-        else router.push("/dashboard");
+        else await continueAfterAuth(data.session.access_token);
       }else{
-        const {error:err}=await sb.auth.signInWithPassword({email,password});
+        const {data,error:err}=await sb.auth.signInWithPassword({email,password});
         if(err)throw err;
-        const next=params.get("next")==="checkout"?"/#pricing":"/dashboard";
-        router.push(next);
+        await continueAfterAuth(data.session.access_token);
       }
     }catch(e){setError(e instanceof Error?e.message:"ورود ناموفق بود.");}
     finally{setBusy(false);}
