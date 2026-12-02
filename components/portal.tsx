@@ -30,6 +30,7 @@ export default function Portal(){
   const [lessons,setLessons]=useState<Row[]>([]);
   const [payments,setPayments]=useState<Row[]>([]);
   const [questions,setQuestions]=useState<QuestionRow[]>([]);
+  const [quizAttempts,setQuizAttempts]=useState<Row[]>([]);
   const [tickets,setTickets]=useState<Row[]>([]);
   const [files,setFiles]=useState<Row[]>([]);
   const [subscription,setSubscription]=useState<Row|null>(null);
@@ -59,7 +60,7 @@ export default function Portal(){
 
   const loadData=useCallback(async(uid:string)=>{
     const sb=getSupabase();
-    const [pr,co,le,qu,ti,fi,su,pa]=await Promise.all([
+    const [pr,co,le,qu,ti,fi,su,pa,qa]=await Promise.all([
       sb.from("profiles").select("*").eq("id",uid).maybeSingle(),
       sb.from("courses").select("*").order("created_at",{ascending:false}).limit(30),
       sb.from("lessons").select("*").order("position",{ascending:true}).limit(100),
@@ -67,7 +68,8 @@ export default function Portal(){
       sb.from("support_tickets").select("*").order("created_at",{ascending:false}).limit(50),
       sb.from("library_files").select("*").order("created_at",{ascending:false}).limit(50),
       sb.from("subscriptions").select("*").eq("user_id",uid).order("ends_at",{ascending:false}).limit(1).maybeSingle(),
-      sb.from("payments").select("*").order("created_at",{ascending:false}).limit(30)
+      sb.from("payments").select("*").order("created_at",{ascending:false}).limit(30),
+      sb.from("quiz_attempts").select("*").eq("user_id",uid).order("created_at",{ascending:false}).limit(10)
     ]);
     if(pr.data)setProfile(pr.data);
     if(pr.data?.role==="admin"){
@@ -75,8 +77,8 @@ export default function Portal(){
       setUsers(allProfiles||[]);
       if(profilesError)setError("فهرست کاربران دریافت نشد؛ دسترسی مدیر را بررسی کن.");
     }else setUsers([]);
-    setCourses(co.data||[]);setLessons(le.data||[]);setQuestions(qu.data||[]);setTickets(ti.data||[]);setFiles(fi.data||[]);setSubscription(su.data||null);setPayments(pa.data||[]);
-    if(pr.error||co.error||le.error||qu.error||ti.error||fi.error||pa.error)setError("بعضی داده‌ها بارگذاری نشدند؛ تنظیمات RLS و فایل schema.sql را بررسی کن.");
+    setCourses(co.data||[]);setLessons(le.data||[]);setQuestions(qu.data||[]);setTickets(ti.data||[]);setFiles(fi.data||[]);setSubscription(su.data||null);setPayments(pa.data||[]);setQuizAttempts(qa.data||[]);
+    if(pr.error||co.error||le.error||qu.error||ti.error||fi.error||pa.error||qa.error)setError("بعضی داده‌ها بارگذاری نشدند؛ تنظیمات RLS و فایل schema.sql را بررسی کن.");
   },[]);
 
   useEffect(()=>{
@@ -174,13 +176,15 @@ export default function Portal(){
         <div className="stat-card"><small>سؤال‌های بانک</small><b>{questions.length.toLocaleString("fa-IR")}</b><span className="tag">تمرین</span></div>
         <div className="stat-card"><small>درخواست‌های پشتیبانی</small><b>{tickets.filter(t=>t.status!=="closed").length.toLocaleString("fa-IR")}</b><span className="tag">ارتباط</span></div>
         <div className="stat-card"><small>وضعیت اشتراک</small><b style={{fontSize:16}}>{subscription?.status==="active"&&new Date(subscription.ends_at)>new Date()?"فعال":subscription?"منقضی":"رایگان"}</b><span className="tag">عضویت</span></div>
+        <div className="stat-card"><small>میانگین آزمون‌های من</small><b>{quizAttempts.length?Math.round(quizAttempts.reduce((sum,a)=>sum+(Number(a.correct_answers)/Math.max(Number(a.total_questions),1))*100,0)/quizAttempts.length).toLocaleString("fa-IR")+"٪":"—"}</b><span className="tag">{quizAttempts.length.toLocaleString("fa-IR")} آزمون ثبت‌شده</span></div>
       </div>
       <div className="portal-panel"><h3>شروع سریع</h3><div className="path-grid">
         <button className="path-card glass" onClick={()=>setTab("courses")} style={{textAlign:"right",color:"inherit",cursor:"pointer"}}><BookOpen color="#63f5c2"/><h3>ادامه آموزش</h3><p>دوره‌ها و درس‌های منتشرشده را ببین.</p></button>
         <button className="path-card glass" onClick={()=>setTab("questions")} style={{textAlign:"right",color:"inherit",cursor:"pointer"}}><FileQuestion color="#66d9ff"/><h3>تمرین شیمی</h3><p>سؤال‌های بانک را مرور و حل کن.</p></button>
         <button className="path-card glass" onClick={()=>setTab("support")} style={{textAlign:"right",color:"inherit",cursor:"pointer"}}><Headphones color="#a99bff"/><h3>ارتباط با معلم</h3><p>برای پرسش یا مشکل تیکت ثبت کن.</p></button>
       </div></div>
-      <div className="portal-panel"><h3>دوره‌های تازه</h3>{courses.length? <div className="data-list">{courses.slice(0,5).map(c=><div className="data-row" key={c.id}><span>{c.title}</span><span className="tag">{c.grade||"شیمی"}</span></div>)}</div>:<div className="empty">هنوز دوره‌ای منتشر نشده است.</div>}</div></>}
+      <div className="portal-panel"><h3>دوره‌های تازه</h3>{courses.length? <div className="data-list">{courses.slice(0,5).map(c=><div className="data-row" key={c.id}><span>{c.title}</span><span className="tag">{c.grade||"شیمی"}</span></div>)}</div>:<div className="empty">هنوز دوره‌ای منتشر نشده است.</div>}</div>
+      <div className="portal-panel"><h3>تاریخچه آزمون‌های اخیر</h3>{quizAttempts.length?<div className="data-list">{quizAttempts.slice(0,5).map(a=><div className="data-row" key={a.id}><div><b>{a.topic||"آزمون شیمی"}</b><div style={{fontSize:10,color:"var(--muted)",marginTop:4}}>{new Date(a.created_at).toLocaleDateString("fa-IR")}</div></div><div style={{textAlign:"left"}}><b>{Number(a.correct_answers).toLocaleString("fa-IR")} از {Number(a.total_questions).toLocaleString("fa-IR")}</b><div className="tag">{Math.round(Number(a.correct_answers)/Math.max(Number(a.total_questions),1)*100).toLocaleString("fa-IR")}٪ پاسخ صحیح</div></div></div>)}</div>:<div className="empty">پس از حل اولین آزمون، نتیجه و روند پیشرفتت اینجا نمایش داده می‌شود.</div>}</div></>}
       {tab==="courses"&&<div className="portal-panel"><h3>دوره‌های آموزشی</h3>{courses.length?<div className="data-list">{courses.map(c=><div className="glass" style={{padding:14,borderRadius:12}} key={c.id}><div className="data-row" style={{border:0,padding:0,background:"transparent"}}><div><b>{c.title}</b><div style={{color:"var(--muted)",marginTop:4}}>{c.description||"توضیحی ثبت نشده"} · {c.grade}</div></div><div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{c.is_premium?"اشتراکی":"رایگان"}</span><span className="tag">{c.is_published?"منتشرشده":"پیش‌نویس"}</span>{isAdmin&&<button className="btn btn-outline" onClick={()=>toggleCourse(c)}>{c.is_published?"لغو انتشار":"انتشار"}</button>}</div></div>{lessons.filter(l=>l.course_id===c.id).map(l=><div className="data-row" key={l.id} style={{marginTop:8}}><span><Video size={14} style={{verticalAlign:"middle",marginLeft:6}}/>{l.title}</span><div style={{display:"flex",gap:7,alignItems:"center"}}><span className="tag">{l.is_published?"منتشرشده":"پیش‌نویس"}</span>{isAdmin&&<button className="btn btn-outline" onClick={()=>toggleLesson(l)}>{l.is_published?"مخفی":"انتشار"}</button>}<button className="btn btn-outline" onClick={()=>openFile(l.video_path)}>پخش ویدئو</button></div></div>)}</div>)}</div>:<div className="empty">فعلاً دوره‌ای برای نمایش وجود ندارد.</div>}</div>}
       {tab==="questions"&&<div className="portal-panel"><h3>بانک سؤال شیمی</h3><PracticeQuiz questions={questions}/></div>}
       {tab==="library"&&<div className="portal-panel"><h3>کتابخانه فایل‌ها</h3>{files.length?<div className="data-list">{files.map(f=><div className="data-row" key={f.id}><span>{f.title} <small className="tag" style={{marginRight:8}}>{f.is_premium?"اشتراکی":"رایگان"}</small></span><button className="btn btn-outline" onClick={()=>openFile(f.file_path)}>باز کردن فایل</button></div>)}</div>:<div className="empty">کتابخانه هنوز خالی است.</div>}</div>}
