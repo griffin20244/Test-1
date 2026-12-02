@@ -25,6 +25,8 @@ export default function Portal(){
   const [profile,setProfile]=useState<Row|null>(null);
   const [tab,setTab]=useState<Tab>("overview");
   const [courses,setCourses]=useState<Row[]>([]);
+  const [lessons,setLessons]=useState<Row[]>([]);
+  const [payments,setPayments]=useState<Row[]>([]);
   const [questions,setQuestions]=useState<Row[]>([]);
   const [tickets,setTickets]=useState<Row[]>([]);
   const [files,setFiles]=useState<Row[]>([]);
@@ -35,6 +37,9 @@ export default function Portal(){
   const [error,setError]=useState("");
   const [courseTitle,setCourseTitle]=useState("");
   const [courseDesc,setCourseDesc]=useState("");
+  const [coursePremium,setCoursePremium]=useState(true);
+  const [lessonTitle,setLessonTitle]=useState("");
+  const [lessonCourseId,setLessonCourseId]=useState("");
   const [grade,setGrade]=useState("دهم");
   const [qTopic,setQTopic]=useState("ساختار اتم");
   const [qText,setQText]=useState("");
@@ -50,17 +55,19 @@ export default function Portal(){
 
   const loadData=useCallback(async(uid:string)=>{
     const sb=getSupabase();
-    const [pr,co,qu,ti,fi,su]=await Promise.all([
+    const [pr,co,le,qu,ti,fi,su,pa]=await Promise.all([
       sb.from("profiles").select("*").eq("id",uid).maybeSingle(),
       sb.from("courses").select("*").order("created_at",{ascending:false}).limit(30),
+      sb.from("lessons").select("*").order("position",{ascending:true}).limit(100),
       sb.from("questions_public").select("*").order("created_at",{ascending:false}).limit(50),
       sb.from("support_tickets").select("*").order("created_at",{ascending:false}).limit(50),
       sb.from("library_files").select("*").order("created_at",{ascending:false}).limit(50),
-      sb.from("subscriptions").select("*").eq("user_id",uid).order("ends_at",{ascending:false}).limit(1).maybeSingle()
+      sb.from("subscriptions").select("*").eq("user_id",uid).order("ends_at",{ascending:false}).limit(1).maybeSingle(),
+      sb.from("payments").select("*").order("created_at",{ascending:false}).limit(30)
     ]);
     if(pr.data)setProfile(pr.data);
-    setCourses(co.data||[]);setQuestions(qu.data||[]);setTickets(ti.data||[]);setFiles(fi.data||[]);setSubscription(su.data||null);
-    if(pr.error||co.error||qu.error||ti.error||fi.error)setError("بعضی داده‌ها بارگذاری نشدند؛ تنظیمات RLS و فایل schema.sql را بررسی کن.");
+    setCourses(co.data||[]);setLessons(le.data||[]);setQuestions(qu.data||[]);setTickets(ti.data||[]);setFiles(fi.data||[]);setSubscription(su.data||null);setPayments(pa.data||[]);
+    if(pr.error||co.error||le.error||qu.error||ti.error||fi.error||pa.error)setError("بعضی داده‌ها بارگذاری نشدند؛ تنظیمات RLS و فایل schema.sql را بررسی کن.");
   },[]);
 
   useEffect(()=>{
@@ -82,7 +89,7 @@ export default function Portal(){
   async function createCourse(e:FormEvent<HTMLFormElement>){
     e.preventDefault();setError("");setMessage("");if(!isAdmin||!user)return;
     setBusy(true);
-    const {error:err}=await getSupabase().from("courses").insert({title:courseTitle,description:courseDesc,grade,is_published:false,teacher_id:user.id});
+    const {error:err}=await getSupabase().from("courses").insert({title:courseTitle,description:courseDesc,grade,is_published:false,is_premium:coursePremium,teacher_id:user.id});
     setBusy(false);if(err)setError(err.message);else{setMessage("دوره به پیش‌نویس‌ها اضافه شد.");setCourseTitle("");setCourseDesc("");await refresh();}
   }
   async function createQuestion(e:FormEvent<HTMLFormElement>){
@@ -107,9 +114,17 @@ export default function Portal(){
     const sb=getSupabase();
     const {error:uploadError}=await sb.storage.from("course-assets").upload(path,file,{contentType:file.type,upsert:false});
     if(uploadError){setError(uploadError.message);setBusy(false);return;}
-    const {error:dbError}=await sb.from("library_files").insert({owner_id:user.id,title:fileTitle||file.name,file_path:path,file_type:file.type,category:"resource"});
+    let dbError: {message:string}|null=null;
+    const isLessonVideo=file.type.startsWith("video/")&&Boolean(lessonCourseId)&&Boolean(lessonTitle.trim());
+    if(isLessonVideo){
+      const result=await sb.from("lessons").insert({course_id:lessonCourseId,title:lessonTitle,description:"",video_path:path,position:lessons.filter(l=>l.course_id===lessonCourseId).length,is_published:false});
+      dbError=result.error;
+    }else{
+      const result=await sb.from("library_files").insert({owner_id:user.id,title:fileTitle||file.name,file_path:path,file_type:file.type,category:"resource"});
+      dbError=result.error;
+    }
     setBusy(false);
-    if(dbError)setError(dbError.message);else{setMessage("فایل در کتابخانه ثبت شد.");setFileTitle("");await refresh();}
+    if(dbError)setError(dbError.message);else{setMessage(isLessonVideo?"ویدئو به‌عنوان جلسه پیش‌نویس به دوره اضافه شد.":"فایل در کتابخانه ثبت شد.");setFileTitle("");setLessonTitle("");await refresh();}
     e.target.value="";
   }
   async function openFile(path:string){
@@ -120,6 +135,8 @@ export default function Portal(){
     const {error:err}=await getSupabase().from("support_tickets").update({status}).eq("id",id);
     if(err)setError(err.message);else await refresh();
   }
+  async function toggleCourse(course:Row){const {error:err}=await getSupabase().from("courses").update({is_published:!course.is_published}).eq("id",course.id);if(err)setError(err.message);else await refresh();}
+  async function toggleLesson(lesson:Row){const {error:err}=await getSupabase().from("lessons").update({is_published:!lesson.is_published}).eq("id",lesson.id);if(err)setError(err.message);else await refresh();}
   async function logout(){await getSupabase().auth.signOut();router.push("/");}
 
   if(!isSupabaseConfigured)return <main className="auth-shell"><section className="auth-card glass"><div className="brand"><span className="brand-mark"><Atom/></span> گریتون شیمی</div><h1>پنل هنوز به پایگاه داده متصل نیست</h1><p className="section-desc">برای ورود واقعی، متغیرهای Supabase را در <code>.env.local</code> قرار بده و اسکریپت <code>supabase/schema.sql</code> را اجرا کن.</p><Link className="btn btn-primary" href="/">بازگشت به سایت</Link></section></main>;
@@ -147,14 +164,14 @@ export default function Portal(){
         <button className="path-card glass" onClick={()=>setTab("support")} style={{textAlign:"right",color:"inherit",cursor:"pointer"}}><Headphones color="#a99bff"/><h3>ارتباط با معلم</h3><p>برای پرسش یا مشکل تیکت ثبت کن.</p></button>
       </div></div>
       <div className="portal-panel"><h3>دوره‌های تازه</h3>{courses.length? <div className="data-list">{courses.slice(0,5).map(c=><div className="data-row" key={c.id}><span>{c.title}</span><span className="tag">{c.grade||"شیمی"}</span></div>)}</div>:<div className="empty">هنوز دوره‌ای منتشر نشده است.</div>}</div></>}
-      {tab==="courses"&&<div className="portal-panel"><h3>دوره‌های آموزشی</h3>{courses.length?<div className="data-list">{courses.map(c=><div className="data-row" key={c.id}><div><b>{c.title}</b><div style={{color:"var(--muted)",marginTop:4}}>{c.description||"توضیحی ثبت نشده"} · {c.grade}</div></div><span className="tag">{c.is_published?"منتشرشده":"پیش‌نویس"}</span></div>)}</div>:<div className="empty">فعلاً دوره‌ای برای نمایش وجود ندارد.</div>}</div>}
+      {tab==="courses"&&<div className="portal-panel"><h3>دوره‌های آموزشی</h3>{courses.length?<div className="data-list">{courses.map(c=><div className="glass" style={{padding:14,borderRadius:12}} key={c.id}><div className="data-row" style={{border:0,padding:0,background:"transparent"}}><div><b>{c.title}</b><div style={{color:"var(--muted)",marginTop:4}}>{c.description||"توضیحی ثبت نشده"} · {c.grade}</div></div><div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}><span className="tag">{c.is_premium?"اشتراکی":"رایگان"}</span><span className="tag">{c.is_published?"منتشرشده":"پیش‌نویس"}</span>{isAdmin&&<button className="btn btn-outline" onClick={()=>toggleCourse(c)}>{c.is_published?"لغو انتشار":"انتشار"}</button>}</div></div>{lessons.filter(l=>l.course_id===c.id).map(l=><div className="data-row" key={l.id} style={{marginTop:8}}><span><Video size={14} style={{verticalAlign:"middle",marginLeft:6}}/>{l.title}</span><div style={{display:"flex",gap:7,alignItems:"center"}}><span className="tag">{l.is_published?"منتشرشده":"پیش‌نویس"}</span>{isAdmin&&<button className="btn btn-outline" onClick={()=>toggleLesson(l)}>{l.is_published?"مخفی":"انتشار"}</button>}<button className="btn btn-outline" onClick={()=>openFile(l.video_path)}>پخش ویدئو</button></div></div>)}</div>)}</div>:<div className="empty">فعلاً دوره‌ای برای نمایش وجود ندارد.</div>}</div>}
       {tab==="questions"&&<div className="portal-panel"><h3>بانک سؤال شیمی</h3><PracticeQuiz questions={questions}/></div>}
       {tab==="library"&&<div className="portal-panel"><h3>کتابخانه فایل‌ها</h3>{files.length?<div className="data-list">{files.map(f=><div className="data-row" key={f.id}><span>{f.title}</span><button className="btn btn-outline" onClick={()=>openFile(f.file_path)}>باز کردن فایل</button></div>)}</div>:<div className="empty">کتابخانه هنوز خالی است.</div>}</div>}
       {tab==="support"&&<><div className="portal-panel"><h3>ثبت درخواست جدید</h3><form onSubmit={sendTicket} className="portal-form"><div className="field"><label>موضوع</label><input required value={ticketSubject} onChange={e=>setTicketSubject(e.target.value)} placeholder="مثلاً اشکال در یک درس"/></div><div className="field wide"><label>شرح درخواست</label><textarea required rows={3} value={ticketMessage} onChange={e=>setTicketMessage(e.target.value)} placeholder="سؤالت را کامل توضیح بده…"/></div><div className="wide"><button className="btn btn-primary" disabled={busy}>ثبت تیکت <Plus size={15}/></button></div></form></div><div className="portal-panel"><h3>پیگیری درخواست‌ها</h3>{tickets.filter(t=>isAdmin||t.user_id===user?.id).length?<div className="data-list">{tickets.filter(t=>isAdmin||t.user_id===user?.id).map(t=><div className="data-row" key={t.id}><div><b>{t.subject}</b><div style={{color:"var(--muted)",marginTop:4}}>{t.message}</div>{t.reply&&<div style={{color:"var(--mint)",marginTop:7}}>پاسخ معلم: {t.reply}</div>}</div><span className="tag">{t.status==="closed"?"بسته":t.status==="answered"?"پاسخ داده شد":"در انتظار"}</span></div>)}</div>:<div className="empty">درخواستی ثبت نکرده‌ای.</div>}</div></>}
-      {tab==="subscription"&&<div className="portal-panel"><h3>اشتراک فعلی</h3>{subscription?<div className="data-row"><b>{subscription.plan_id==="quarterly"?"اشتراک طلایی":subscription.plan_id==="monthly"?"اشتراک نقره‌ای":"اشتراک رایگان"}</b><span className="tag">{subscription.status}</span><span>تا {subscription.ends_at?new Date(subscription.ends_at).toLocaleDateString("fa-IR"):"—"}</span></div>:<div className="empty">در حال حاضر اشتراک فعالی ثبت نشده است.</div>}<Link href="/#pricing" className="btn btn-primary" style={{marginTop:16}}>مشاهده پلن‌ها <CreditCard size={15}/></Link></div>}
-      {tab==="manage"&&isAdmin&&<><div className="portal-panel"><h3><Plus size={17} style={{verticalAlign:"middle"}}/> ساخت دوره آموزشی</h3><form onSubmit={createCourse} className="portal-form"><div className="field"><label>عنوان دوره</label><input required value={courseTitle} onChange={e=>setCourseTitle(e.target.value)} placeholder="مثلاً شیمی دهم؛ فصل اول"/></div><div className="field"><label>پایه</label><select value={grade} onChange={e=>setGrade(e.target.value)}><option>دهم</option><option>یازدهم</option><option>دوازدهم</option><option>کنکور</option></select></div><div className="field wide"><label>توضیحات</label><textarea rows={2} value={courseDesc} onChange={e=>setCourseDesc(e.target.value)} placeholder="توضیح کوتاه درباره دوره…"/></div><div className="wide"><button className="btn btn-primary" disabled={busy}>ایجاد دوره</button></div></form></div>
+      {tab==="subscription"&&<><div className="portal-panel"><h3>اشتراک فعلی</h3>{subscription?<div className="data-row"><b>{subscription.plan_id==="quarterly"?"اشتراک طلایی":subscription.plan_id==="monthly"?"اشتراک نقره‌ای":"اشتراک رایگان"}</b><span className="tag">{subscription.status}</span><span>تا {subscription.ends_at?new Date(subscription.ends_at).toLocaleDateString("fa-IR"):"—"}</span></div>:<div className="empty">در حال حاضر اشتراک فعالی ثبت نشده است.</div>}<Link href="/#pricing" className="btn btn-primary" style={{marginTop:16}}>مشاهده پلن‌ها <CreditCard size={15}/></Link></div><div className="portal-panel"><h3>تاریخچه پرداخت‌ها</h3>{payments.length?<div className="data-list">{payments.map(payment=><div className="data-row" key={payment.id}><div><b>{payment.plan_id==="quarterly"?"اشتراک طلایی":"اشتراک نقره‌ای"}</b><div style={{color:"var(--muted)",marginTop:4}}>{new Date(payment.created_at).toLocaleDateString("fa-IR")} · شناسه پیگیری: {payment.ref_id||"—"}</div></div><div style={{textAlign:"left"}}><b>{Math.round(Number(payment.amount_irr)/10).toLocaleString("fa-IR")} تومان</b><div className="tag">{payment.status==="paid"?"پرداخت‌شده":payment.status==="pending"?"در انتظار":"ناموفق"}</div></div></div>)}</div>:<div className="empty">تراکنشی ثبت نشده است.</div>}</div></>}
+      {tab==="manage"&&isAdmin&&<><div className="portal-panel"><h3><Plus size={17} style={{verticalAlign:"middle"}}/> ساخت دوره آموزشی</h3><form onSubmit={createCourse} className="portal-form"><div className="field"><label>عنوان دوره</label><input required value={courseTitle} onChange={e=>setCourseTitle(e.target.value)} placeholder="مثلاً شیمی دهم؛ فصل اول"/></div><div className="field"><label>پایه</label><select value={grade} onChange={e=>setGrade(e.target.value)}><option>دهم</option><option>یازدهم</option><option>دوازدهم</option><option>کنکور</option></select></div><div className="field"><label>نوع دسترسی</label><select value={coursePremium?"premium":"free"} onChange={e=>setCoursePremium(e.target.value==="premium")}><option value="premium">ویژه مشترک‌ها</option><option value="free">رایگان</option></select></div><div className="field wide"><label>توضیحات</label><textarea rows={2} value={courseDesc} onChange={e=>setCourseDesc(e.target.value)} placeholder="توضیح کوتاه درباره دوره…"/></div><div className="wide"><button className="btn btn-primary" disabled={busy}>ایجاد دوره</button></div></form></div>
         <div className="portal-panel"><h3><FileQuestion size={17} style={{verticalAlign:"middle"}}/> افزودن سؤال به بانک</h3><form onSubmit={createQuestion} className="portal-form"><div className="field"><label>مبحث</label><input value={qTopic} onChange={e=>setQTopic(e.target.value)} required/></div><div className="field"><label>پایه</label><select value={grade} onChange={e=>setGrade(e.target.value)}><option>دهم</option><option>یازدهم</option><option>دوازدهم</option><option>کنکور</option></select></div><div className="field wide"><label>متن سؤال</label><textarea required rows={3} value={qText} onChange={e=>setQText(e.target.value)} placeholder="صورت سؤال را وارد کن…"/></div><div className="field"><label>گزینه‌ها (هر گزینه در یک خط)</label><textarea rows={5} value={qOptions} onChange={e=>setQOptions(e.target.value)}/></div><div><div className="field"><label>شماره گزینه صحیح (از صفر)</label><select value={qCorrect} onChange={e=>setQCorrect(e.target.value)}><option value="0">گزینه اول</option><option value="1">گزینه دوم</option><option value="2">گزینه سوم</option><option value="3">گزینه چهارم</option></select></div><div className="field"><label>توضیح پاسخ</label><textarea rows={2} value={qExplanation} onChange={e=>setQExplanation(e.target.value)}/></div></div><div className="wide"><button className="btn btn-primary" disabled={busy}>ثبت سؤال</button></div></form></div>
-        <div className="portal-panel"><h3><UploadCloud size={17} style={{verticalAlign:"middle"}}/> بارگذاری فایل و ویدئو</h3><p className="section-desc" style={{marginBottom:15}}>فایل‌ها در فضای ذخیره‌سازی خصوصی بارگذاری می‌شوند. دسترسی با لینک امضاشده و زمان‌دار انجام می‌شود.</p><div className="field"><label>عنوان فایل</label><input value={fileTitle} onChange={e=>setFileTitle(e.target.value)} placeholder="مثلاً جزوه فصل اول"/></div><label className="btn btn-outline" style={{cursor:"pointer"}}><UploadCloud size={16}/> انتخاب فایل (PDF / ویدئو / تصویر)<input type="file" hidden onChange={uploadFile}/></label></div>
+        <div className="portal-panel"><h3><UploadCloud size={17} style={{verticalAlign:"middle"}}/> بارگذاری فایل و ساخت جلسه ویدئویی</h3><p className="section-desc" style={{marginBottom:15}}>فایل‌ها در فضای خصوصی ذخیره می‌شوند. برای ساخت جلسه، یک فایل ویدئویی و دوره مربوط را انتخاب کن؛ جلسه ابتدا به‌صورت پیش‌نویس ثبت می‌شود.</p><div className="portal-form"><div className="field"><label>عنوان فایل / جزوه</label><input value={fileTitle} onChange={e=>setFileTitle(e.target.value)} placeholder="مثلاً فرمول‌نامه فصل اول"/></div><div className="field"><label>دوره مربوط به ویدئو</label><select value={lessonCourseId} onChange={e=>setLessonCourseId(e.target.value)}><option value="">فایل عمومی کتابخانه</option>{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></div><div className="field wide"><label>عنوان جلسه ویدئویی (برای فایل ویدئو)</label><input value={lessonTitle} onChange={e=>setLessonTitle(e.target.value)} placeholder="مثلاً جلسه اول: ساختار اتم"/></div></div><label className="btn btn-outline" style={{cursor:"pointer"}}><UploadCloud size={16}/> انتخاب فایل (PDF / MP4 / WebM / تصویر)<input type="file" hidden accept=".pdf,.mp4,.webm,.png,.jpg,.jpeg,.webp,.zip" onChange={uploadFile}/></label></div>
         <div className="portal-panel"><h3><Headphones size={17} style={{verticalAlign:"middle"}}/> مدیریت تیکت‌ها</h3>{tickets.length?<div className="data-list">{tickets.map(t=><div className="data-row" key={t.id}><div><b>{t.subject}</b><div style={{color:"var(--muted)",marginTop:4}}>{t.message}</div></div><select aria-label="وضعیت تیکت" value={t.status} onChange={e=>updateTicket(t.id,e.target.value)} style={{background:"#0b1421",color:"white",border:"1px solid var(--line)",padding:7,borderRadius:8}}><option value="open">در انتظار</option><option value="answered">پاسخ داده شد</option><option value="closed">بسته</option></select></div>)}</div>:<div className="empty">تیکتی ثبت نشده است.</div>}</div></>}
       {tab==="manage"&&!isAdmin&&<div className="portal-panel"><div className="empty">این بخش فقط برای حساب معلم یا مدیر فعال است.</div></div>}
       <footer style={{color:"var(--muted)",fontSize:10,padding:"18px 0"}}>گریتون شیمی · فضای اختصاصی یادگیری و مدیریت کلاس</footer>
