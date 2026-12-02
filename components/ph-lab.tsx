@@ -35,9 +35,9 @@ export default function PhLab(){
       <div style={{textAlign:"left",fontSize:10,color:"var(--muted)",lineHeight:2}}><div>دمای مرجع: ۲۵°C</div><div>بازه مدل: ۰ تا ۱۴</div></div>
     </div>
     <div style={{marginTop:20}}>
-      <input aria-label="مقدار pH" type="range" min="0" max="14" step="0.1" value={pH} onChange={e=>setPh(Number(e.target.value))} style={{width:"100%",accentColor:state.color,cursor:"pointer"}}/>
+      <input aria-label="مقدار pH" type="range" min="0" max="14" step="0.1" value={pH} onChange={e=>setPh(Number(e.target.value))} style={{width:"100%",accentColor:state.color,cursor:"pointer",direction:"ltr"}}/>
       <div style={{display:"flex",justifyContent:"space-between",color:"var(--muted)",fontSize:9,marginTop:4}}><span>۰ · اسیدی‌تر</span><span>۷ · خنثی</span><span>۱۴ · بازی‌تر</span></div>
-      <div style={{height:9,borderRadius:99,marginTop:12,background:"linear-gradient(90deg,#f36e61 0%,#ffb56f 25%,#e6df87 50%,#8cdbb0 72%,#60a8ed 100%)",position:"relative"}}><span style={{position:"absolute",right:(pH/14*100)+"%",top:"50%",width:16,height:16,borderRadius:"50%",background:"#fff",border:"3px solid #0b1521",boxShadow:"0 0 0 2px "+state.color,transform:"translate(50%,-50%)"}}/></div>
+      <div style={{height:9,borderRadius:99,marginTop:12,background:"linear-gradient(90deg,#f36e61 0%,#ffb56f 25%,#e6df87 50%,#8cdbb0 72%,#60a8ed 100%)",position:"relative"}}><span style={{position:"absolute",right:(1-pH/14)*100+"%",top:"50%",width:16,height:16,borderRadius:"50%",background:"#fff",border:"3px solid #0b1521",boxShadow:"0 0 0 2px "+state.color,transform:"translate(50%,-50%)"}}/></div>
     </div>
     <div style={{display:"flex",gap:7,flexWrap:"wrap",marginTop:18}}>
       {samples.map(sample=><button type="button" className="btn btn-outline" style={{fontSize:10,padding:"8px 11px"}} key={sample.name} onClick={()=>setPh(sample.pH)}>{sample.name} · {sample.pH}</button>)}

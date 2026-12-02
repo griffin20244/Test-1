@@ -6,6 +6,7 @@ import { Atom, ArrowLeft, ArrowUpLeft, BookOpen, BrainCircuit, Check, ChevronLef
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import MolarCalculator from "@/components/molar-calculator";
 import PhLab from "@/components/ph-lab";
+import { plans as paidPlans } from "@/lib/plans";
 
 const elements = [
   {s:"H",n:"هیدروژن",z:1,m:"۱٫۰۰۸",g:"نافلز",d:"سبک‌ترین عنصر جدول تناوبی؛ در ستاره‌ها و مولکول آب حضور دارد."},
@@ -39,8 +40,8 @@ const featureCards = [
 ];
 const plans = [
   {id:"free",name:"شروع",price:"رایگان",period:"برای آشنایی با آکادمی",items:["دسترسی به محتوای رایگان","نمونه سؤال‌های منتخب","ابزارهای پایه شیمی"],featured:false},
-  {id:"monthly",name:"نقره‌ای",price:"۱۴۹٬۰۰۰",period:"تومان / ماهانه",items:["تمام ویدئوهای دوره‌ها","بانک تست کامل و آزمون‌ها","تحلیل عملکرد و پیشرفت","جزوه‌ها و فایل‌های تکمیلی"],featured:true},
-  {id:"quarterly",name:"طلایی",price:"۳۹۹٬۰۰۰",period:"تومان / سه ماه",items:["تمام امکانات نقره‌ای","آزمون‌های شبیه‌ساز ویژه","اولویت در پشتیبانی آموزشی","برنامه مطالعه شخصی"],featured:false},
+  {id:"monthly",name:"نقره‌ای",price:paidPlans.monthly.amountToman.toLocaleString("fa-IR"),period:"تومان / ماهانه",items:["تمام ویدئوهای دوره‌ها","بانک تست کامل و آزمون‌ها","تحلیل عملکرد و پیشرفت","جزوه‌ها و فایل‌های تکمیلی"],featured:true},
+  {id:"quarterly",name:"طلایی",price:paidPlans.quarterly.amountToman.toLocaleString("fa-IR"),period:"تومان / سه ماه",items:["تمام امکانات نقره‌ای","آزمون‌های شبیه‌ساز ویژه","اولویت در پشتیبانی آموزشی","برنامه مطالعه شخصی"],featured:false},
 ];
 
 export default function GrithonHome(){

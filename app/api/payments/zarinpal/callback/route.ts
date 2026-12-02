@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     const end = new Date(start.getTime() + plan.durationDays * 86400000);
     const { error } = await admin.from("subscriptions").upsert({
       user_id: payment.user_id, plan_id: payment.plan_id, status: "active",
-      starts_at: current?.starts_at || now.toISOString(), ends_at: end.toISOString(), payment_id: payment.id
+      starts_at: currentEnd > now ? (current?.starts_at || now.toISOString()) : now.toISOString(), ends_at: end.toISOString(), payment_id: payment.id
     }, { onConflict: "user_id" });
     if (error) return redirect("activation-error");
     await admin.from("payments").update({ status: "paid", ref_id: String(result.data?.ref_id || "") }).eq("id", payment.id);
