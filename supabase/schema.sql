@@ -19,9 +19,11 @@ create table if not exists public.courses (
   grade text not null default 'دهم',
   thumbnail_path text,
   is_published boolean not null default false,
+  is_premium boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.courses add column if not exists is_premium boolean not null default true;
 
 create table if not exists public.lessons (
   id uuid primary key default gen_random_uuid(),
@@ -68,8 +70,10 @@ create table if not exists public.library_files (
   file_type text not null default 'application/octet-stream',
   category text not null default 'resource',
   is_published boolean not null default true,
+  is_premium boolean not null default true,
   created_at timestamptz not null default now()
 );
+alter table public.library_files add column if not exists is_premium boolean not null default true;
 
 create table if not exists public.payments (
   id uuid primary key default gen_random_uuid(),
@@ -121,7 +125,18 @@ as $$
     select 1 from public.profiles
     where id = auth.uid() and role in ('admin','teacher')
   );
-$$;
+$;
+
+create or replace function public.has_active_subscription()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1 from public.subscriptions
+    where user_id = auth.uid() and status = 'active' and ends_at > now()
+  );
+$;
 
 -- Create a student profile automatically when Supabase Auth creates a user.
 create or replace function public.handle_new_user()
@@ -208,7 +223,7 @@ with check (id = auth.uid() or public.is_admin());
 -- Courses and lessons.
 drop policy if exists "published courses or admin" on public.courses;
 create policy "published courses or admin" on public.courses
-for select to authenticated using (is_published or public.is_admin());
+for select to authenticated using (public.is_admin() or (is_published and (not is_premium or public.has_active_subscription())));
 drop policy if exists "admin manages courses" on public.courses;
 create policy "admin manages courses" on public.courses
 for all to authenticated using (public.is_admin()) with check (public.is_admin() and teacher_id = auth.uid() or public.is_admin());
@@ -217,6 +232,7 @@ create policy "published lessons or admin" on public.lessons
 for select to authenticated using (
   public.is_admin() or (is_published and exists (
     select 1 from public.courses c where c.id = course_id and c.is_published
+      and (not c.is_premium or public.has_active_subscription())
   ))
 );
 drop policy if exists "admin manages lessons" on public.lessons;
@@ -245,7 +261,10 @@ for update to authenticated using (public.is_admin()) with check (public.is_admi
 -- Library.
 drop policy if exists "published files or owner or admin" on public.library_files;
 create policy "published files or owner or admin" on public.library_files
-for select to authenticated using (is_published or owner_id = auth.uid() or public.is_admin());
+for select to authenticated using (
+  owner_id = auth.uid() or public.is_admin() or
+  (is_published and (not is_premium or public.has_active_subscription()))
+);
 drop policy if exists "admin manages files" on public.library_files;
 create policy "admin manages files" on public.library_files
 for all to authenticated using (public.is_admin()) with check (public.is_admin());
@@ -274,7 +293,17 @@ on conflict (id) do update set public = false, file_size_limit = 524288000;
 
 drop policy if exists "authenticated read course assets" on storage.objects;
 create policy "authenticated read course assets" on storage.objects
-for select to authenticated using (bucket_id = 'course-assets');
+for select to authenticated using (
+  bucket_id = 'course-assets' and (
+    public.is_admin() or
+    exists (select 1 from public.library_files f where f.file_path = name and f.owner_id = auth.uid()) or
+    exists (select 1 from public.library_files f where f.file_path = name and f.is_published
+      and (not f.is_premium or public.has_active_subscription())) or
+    exists (select 1 from public.lessons l join public.courses c on c.id = l.course_id
+      where l.video_path = name and l.is_published and c.is_published
+      and (not c.is_premium or public.has_active_subscription()))
+  )
+);
 drop policy if exists "teachers upload course assets" on storage.objects;
 create policy "teachers upload course assets" on storage.objects
 for insert to authenticated with check (bucket_id = 'course-assets' and public.is_admin());

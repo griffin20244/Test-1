@@ -37,16 +37,24 @@ export async function GET(request: Request) {
       await admin.from("payments").update({ status: "failed" }).eq("id", payment.id);
       return redirect("failed");
     }
-    await admin.from("payments").update({ status: "paid", ref_id: String(result.data?.ref_id || "") }).eq("id", payment.id);
     const plan = plans[payment.plan_id as PaidPlanId];
     if (!plan) return redirect("plan-error");
-    const start = new Date();
+    const { data: current } = await admin.from("subscriptions").select("starts_at,ends_at,payment_id")
+      .eq("user_id", payment.user_id).maybeSingle();
+    if (current?.payment_id === payment.id) {
+      await admin.from("payments").update({ status: "paid", ref_id: String(result.data?.ref_id || "") }).eq("id", payment.id);
+      return redirect("success");
+    }
+    const now = new Date();
+    const currentEnd = current?.ends_at ? new Date(current.ends_at) : now;
+    const start = currentEnd > now ? currentEnd : now;
     const end = new Date(start.getTime() + plan.durationDays * 86400000);
     const { error } = await admin.from("subscriptions").upsert({
       user_id: payment.user_id, plan_id: payment.plan_id, status: "active",
-      starts_at: start.toISOString(), ends_at: end.toISOString(), payment_id: payment.id
+      starts_at: current?.starts_at || now.toISOString(), ends_at: end.toISOString(), payment_id: payment.id
     }, { onConflict: "user_id" });
     if (error) return redirect("activation-error");
+    await admin.from("payments").update({ status: "paid", ref_id: String(result.data?.ref_id || "") }).eq("id", payment.id);
     return redirect("success");
   } catch {
     return redirect("verification-error");
