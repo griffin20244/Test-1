@@ -185,6 +185,12 @@ grant select, insert, update, delete on public.lessons to authenticated;
 grant insert, update, delete on public.questions to authenticated;
 grant select (id, created_by, topic, grade, difficulty, question_text, options, explanation, created_at)
   on public.questions to authenticated;
+
+-- Public-facing question view intentionally omits the answer key.
+create or replace view public.questions_public with (security_invoker = true) as
+select id, created_by, topic, grade, difficulty, question_text, options, explanation, created_at
+from public.questions;
+grant select on public.questions_public to authenticated;
 grant select, insert, update on public.support_tickets to authenticated;
 grant select, insert, update, delete on public.library_files to authenticated;
 grant select on public.payments, public.subscriptions to authenticated;
