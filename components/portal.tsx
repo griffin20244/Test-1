@@ -8,6 +8,7 @@ import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import PracticeQuiz from "@/components/practice-quiz";
 
 type Row = Record<string, any>;
+type QuestionRow = Row & { id: string; topic: string; grade: string; question_text: string; options: string[]; explanation?: string };
 type Tab = "overview" | "courses" | "questions" | "library" | "support" | "subscription" | "manage";
 
 const nav = [
@@ -27,7 +28,7 @@ export default function Portal(){
   const [courses,setCourses]=useState<Row[]>([]);
   const [lessons,setLessons]=useState<Row[]>([]);
   const [payments,setPayments]=useState<Row[]>([]);
-  const [questions,setQuestions]=useState<Row[]>([]);
+  const [questions,setQuestions]=useState<QuestionRow[]>([]);
   const [tickets,setTickets]=useState<Row[]>([]);
   const [files,setFiles]=useState<Row[]>([]);
   const [subscription,setSubscription]=useState<Row|null>(null);
