@@ -9,7 +9,7 @@ import PracticeQuiz from "@/components/practice-quiz";
 
 type Row = Record<string, any>;
 type QuestionRow = Row & { id: string; topic: string; grade: string; question_text: string; options: string[]; explanation?: string };
-type Tab = "overview" | "courses" | "questions" | "library" | "support" | "subscription" | "manage";
+type Tab = "overview" | "courses" | "questions" | "library" | "support" | "subscription" | "manage" | "users";
 
 const nav = [
   {id:"overview",label:"نمای کلی",icon:LayoutDashboard},
@@ -26,6 +26,7 @@ export default function Portal(){
   const [profile,setProfile]=useState<Row|null>(null);
   const [tab,setTab]=useState<Tab>("overview");
   const [courses,setCourses]=useState<Row[]>([]);
+  const [users,setUsers]=useState<Row[]>([]);
   const [lessons,setLessons]=useState<Row[]>([]);
   const [payments,setPayments]=useState<Row[]>([]);
   const [questions,setQuestions]=useState<QuestionRow[]>([]);
@@ -69,6 +70,11 @@ export default function Portal(){
       sb.from("payments").select("*").order("created_at",{ascending:false}).limit(30)
     ]);
     if(pr.data)setProfile(pr.data);
+    if(pr.data?.role==="admin"){
+      const {data:allProfiles,error:profilesError}=await sb.from("profiles").select("id,full_name,role,created_at").order("created_at",{ascending:false}).limit(300);
+      setUsers(allProfiles||[]);
+      if(profilesError)setError("فهرست کاربران دریافت نشد؛ دسترسی مدیر را بررسی کن.");
+    }else setUsers([]);
     setCourses(co.data||[]);setLessons(le.data||[]);setQuestions(qu.data||[]);setTickets(ti.data||[]);setFiles(fi.data||[]);setSubscription(su.data||null);setPayments(pa.data||[]);
     if(pr.error||co.error||le.error||qu.error||ti.error||fi.error||pa.error)setError("بعضی داده‌ها بارگذاری نشدند؛ تنظیمات RLS و فایل schema.sql را بررسی کن.");
   },[]);
@@ -139,6 +145,12 @@ export default function Portal(){
     if(err)setError(err.message);else await refresh();
   }
   async function replyTicket(id:string){const reply=(replyDraft[id]||"").trim();if(!reply){setError("متن پاسخ را وارد کن.");return;}const {error:err}=await getSupabase().from("support_tickets").update({reply,status:"answered"}).eq("id",id);if(err)setError(err.message);else{setReplyDraft(prev=>({...prev,[id]:""}));setMessage("پاسخ برای دانش‌آموز ثبت شد.");await refresh();}}
+  async function updateUserRole(id:string,role:"student"|"teacher"|"admin"){
+    if(profile?.role!=="admin"||id===user?.id)return;
+    setBusy(true);setError("");
+    const {error:err}=await getSupabase().from("profiles").update({role}).eq("id",id);
+    setBusy(false);if(err)setError(err.message);else{setMessage("نقش کاربر به‌روزرسانی شد.");await refresh();}
+  }
   async function toggleCourse(course:Row){const {error:err}=await getSupabase().from("courses").update({is_published:!course.is_published}).eq("id",course.id);if(err)setError(err.message);else await refresh();}
   async function toggleLesson(lesson:Row){const {error:err}=await getSupabase().from("lessons").update({is_published:!lesson.is_published}).eq("id",lesson.id);if(err)setError(err.message);else await refresh();}
   async function logout(){await getSupabase().auth.signOut();router.push("/");}
@@ -150,11 +162,12 @@ export default function Portal(){
       <Link href="/" className="brand"><span className="brand-mark"><Atom size={22}/></span><span>گریتون شیمی<small>GRITHON SHIMI</small></span></Link>
       <div style={{margin:"26px 8px 10px",fontSize:9,color:"var(--muted)",letterSpacing:1}}>فضای کاربری</div>
       <div className="side-items">{nav.map(({id,label,icon:Icon})=><button key={id} onClick={()=>setTab(id)} className={"side-link "+(tab===id?"active":"")}><Icon size={17}/>{label}</button>)}
-      {isAdmin&&<button onClick={()=>setTab("manage")} className={"side-link "+(tab==="manage"?"active":"")}><Settings size={17}/>مدیریت معلم</button>}</div>
+      {isAdmin&&<button onClick={()=>setTab("manage")} className={"side-link "+(tab==="manage"?"active":"")}><Settings size={17}/>مدیریت معلم</button>}
+      {profile?.role==="admin"&&<button onClick={()=>setTab("users")} className={"side-link "+(tab==="users"?"active":"")}><UsersRound size={17}/>مدیریت کاربران</button>}</div>
       <div style={{position:"absolute",bottom:20,right:16,left:16}}><div className="glass" style={{padding:13,borderRadius:13,marginBottom:12}}><div style={{display:"flex",gap:9,alignItems:"center"}}><div className="brand-mark" style={{width:32,height:32,borderRadius:10}}><GraduationCap size={17}/></div><div style={{minWidth:0}}><b style={{fontSize:11,display:"block",overflow:"hidden",textOverflow:"ellipsis"}}>{displayName}</b><small style={{color:"var(--muted)",fontSize:9}}>{isAdmin?"مدیر / معلم":"دانش‌آموز"}</small></div></div></div><button className="side-link" onClick={logout}><LogOut size={16}/>خروج از حساب</button></div>
     </aside>
     <section className="portal-main">
-      <header className="portal-header"><div><h1 className="portal-title">{tab==="overview"?"داشبورد یادگیری":nav.find(x=>x.id===tab)?.label||"مدیریت معلم"}</h1><div className="portal-sub">سلام {displayName}، امروز یک قدم به تسلط نزدیک‌تر شو.</div></div><div style={{display:"flex",gap:9,alignItems:"center"}}><span className="tag">{isAdmin?"پنل مدیریت":"حساب دانش‌آموز"}</span><button className="btn btn-outline" onClick={refresh}><Activity size={15}/> بروزرسانی</button></div></header>
+      <header className="portal-header"><div><h1 className="portal-title">{tab==="overview"?"داشبورد یادگیری":tab==="users"?"مدیریت کاربران":nav.find(x=>x.id===tab)?.label||"مدیریت معلم"}</h1><div className="portal-sub">سلام {displayName}، امروز یک قدم به تسلط نزدیک‌تر شو.</div></div><div style={{display:"flex",gap:9,alignItems:"center"}}><span className="tag">{isAdmin?"پنل مدیریت":"حساب دانش‌آموز"}</span><button className="btn btn-outline" onClick={refresh}><Activity size={15}/> بروزرسانی</button></div></header>
       {message&&<div className="success-text">{message}</div>}{error&&<div className="error-text">{error}</div>}
       {tab==="overview"&&<><div className="portal-grid">
         <div className="stat-card"><small>دوره‌های در دسترس</small><b>{courses.length.toLocaleString("fa-IR")}</b><span className="tag">آموزش</span></div>
@@ -177,6 +190,7 @@ export default function Portal(){
         <div className="portal-panel"><h3><FileQuestion size={17} style={{verticalAlign:"middle"}}/> افزودن سؤال به بانک</h3><form onSubmit={createQuestion} className="portal-form"><div className="field"><label>مبحث</label><input value={qTopic} onChange={e=>setQTopic(e.target.value)} required/></div><div className="field"><label>پایه</label><select value={grade} onChange={e=>setGrade(e.target.value)}><option>دهم</option><option>یازدهم</option><option>دوازدهم</option><option>کنکور</option></select></div><div className="field wide"><label>متن سؤال</label><textarea required rows={3} value={qText} onChange={e=>setQText(e.target.value)} placeholder="صورت سؤال را وارد کن…"/></div><div className="field"><label>گزینه‌ها (هر گزینه در یک خط)</label><textarea rows={5} value={qOptions} onChange={e=>setQOptions(e.target.value)}/></div><div><div className="field"><label>شماره گزینه صحیح (از صفر)</label><select value={qCorrect} onChange={e=>setQCorrect(e.target.value)}><option value="0">گزینه اول</option><option value="1">گزینه دوم</option><option value="2">گزینه سوم</option><option value="3">گزینه چهارم</option></select></div><div className="field"><label>توضیح پاسخ</label><textarea rows={2} value={qExplanation} onChange={e=>setQExplanation(e.target.value)}/></div></div><div className="wide"><button className="btn btn-primary" disabled={busy}>ثبت سؤال</button></div></form></div>
         <div className="portal-panel"><h3><UploadCloud size={17} style={{verticalAlign:"middle"}}/> بارگذاری فایل و ساخت جلسه ویدئویی</h3><p className="section-desc" style={{marginBottom:15}}>فایل‌ها در فضای خصوصی ذخیره می‌شوند. برای ساخت جلسه، یک فایل ویدئویی و دوره مربوط را انتخاب کن؛ جلسه ابتدا به‌صورت پیش‌نویس ثبت می‌شود.</p><div className="portal-form"><div className="field"><label>عنوان فایل / جزوه</label><input value={fileTitle} onChange={e=>setFileTitle(e.target.value)} placeholder="مثلاً فرمول‌نامه فصل اول"/></div><div className="field"><label>دوره مربوط به ویدئو</label><select value={lessonCourseId} onChange={e=>setLessonCourseId(e.target.value)}><option value="">فایل عمومی کتابخانه</option>{courses.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></div><div className="field"><label>دسترسی فایل</label><select value={filePremium?"premium":"free"} onChange={e=>setFilePremium(e.target.value==="premium")}><option value="premium">ویژه مشترک‌ها</option><option value="free">رایگان</option></select></div><div className="field wide"><label>عنوان جلسه ویدئویی (برای فایل ویدئو)</label><input value={lessonTitle} onChange={e=>setLessonTitle(e.target.value)} placeholder="مثلاً جلسه اول: ساختار اتم"/></div></div><label className="btn btn-outline" style={{cursor:"pointer"}}><UploadCloud size={16}/> انتخاب فایل (PDF / MP4 / WebM / تصویر)<input type="file" hidden accept=".pdf,.mp4,.webm,.png,.jpg,.jpeg,.webp,.zip" onChange={uploadFile}/></label></div>
         <div className="portal-panel"><h3><Headphones size={17} style={{verticalAlign:"middle"}}/> مدیریت تیکت‌ها</h3>{tickets.length?<div className="data-list">{tickets.map(t=><div className="data-row" key={t.id}><div style={{flex:1,minWidth:0}}><b>{t.subject}</b><div style={{color:"var(--muted)",marginTop:4}}>{t.message}</div><div style={{display:"flex",gap:7,marginTop:9}}><input aria-label="پاسخ معلم" value={replyDraft[t.id]??t.reply??""} onChange={e=>setReplyDraft(prev=>({...prev,[t.id]:e.target.value}))} placeholder="پاسخ معلم را بنویس…" style={{minWidth:0,flex:1,background:"#0b1421",color:"white",border:"1px solid var(--line)",padding:8,borderRadius:8,fontSize:11}}/><button className="btn btn-outline" onClick={()=>replyTicket(t.id)}>ارسال پاسخ</button></div></div><select aria-label="وضعیت تیکت" value={t.status} onChange={e=>updateTicket(t.id,e.target.value)} style={{background:"#0b1421",color:"white",border:"1px solid var(--line)",padding:7,borderRadius:8}}><option value="open">در انتظار</option><option value="answered">پاسخ داده شد</option><option value="closed">بسته</option></select></div>)}</div>:<div className="empty">تیکتی ثبت نشده است.</div>}</div></>}
+      {tab==="users"&&profile?.role==="admin"&&<div className="portal-panel"><h3>مدیریت حساب‌های کاربری</h3><p className="section-desc" style={{marginBottom:15}}>نقش‌ها را از این قسمت مدیریت کن. دسترسی مدیر فقط توسط مدیر اصلی قابل واگذاری است.</p><div className="data-list">{users.map(account=><div className="data-row" key={account.id}><div style={{minWidth:0}}><b>{account.full_name||"بدون نام"}</b><div style={{fontSize:9,color:"var(--muted)",marginTop:4,direction:"ltr",textAlign:"right"}}>{String(account.id).slice(0,8)}…</div></div><select aria-label="نقش کاربر" disabled={busy||account.id===user?.id} value={account.role} onChange={e=>updateUserRole(account.id,e.target.value as "student"|"teacher"|"admin")} style={{background:"#0b1421",color:"white",border:"1px solid var(--line)",padding:8,borderRadius:8,fontSize:11}}><option value="student">دانش‌آموز</option><option value="teacher">معلم</option><option value="admin">مدیر</option></select></div>)}</div>{!users.length&&<div className="empty">کاربری برای نمایش وجود ندارد.</div>}<div className="tag" style={{display:"inline-block",marginTop:16}}>{users.length.toLocaleString("fa-IR")} حساب ثبت‌شده</div></div>}
       {tab==="manage"&&!isAdmin&&<div className="portal-panel"><div className="empty">این بخش فقط برای حساب معلم یا مدیر فعال است.</div></div>}
       <footer style={{color:"var(--muted)",fontSize:10,padding:"18px 0"}}>گریتون شیمی · فضای اختصاصی یادگیری و مدیریت کلاس</footer>
     </section>

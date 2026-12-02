@@ -120,23 +120,34 @@ create or replace function public.is_admin()
 returns boolean
 language sql stable security definer
 set search_path = public
-as $$
+as $function$
   select exists (
     select 1 from public.profiles
     where id = auth.uid() and role in ('admin','teacher')
   );
-$;
+$function$;
+
+create or replace function public.is_super_admin()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $function$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin'
+  );
+$function$;
 
 create or replace function public.has_active_subscription()
 returns boolean
 language sql stable security definer
 set search_path = public
-as $
+as $function$
   select exists (
     select 1 from public.subscriptions
     where user_id = auth.uid() and status = 'active' and ends_at > now()
   );
-$;
+$function$;
 
 -- Create a student profile automatically when Supabase Auth creates a user.
 create or replace function public.handle_new_user()
@@ -169,7 +180,7 @@ as $$
 begin
   -- A null auth.uid() denotes a trusted SQL Editor / migration context.
   -- Authenticated users can only change roles when they are already administrators.
-  if auth.uid() is not null and new.role is distinct from old.role and not public.is_admin() then
+  if auth.uid() is not null and new.role is distinct from old.role and not public.is_super_admin() then
     raise exception 'Only an administrator can change account roles';
   end if;
   return new;
@@ -218,9 +229,10 @@ drop policy if exists "profile self or admin read" on public.profiles;
 create policy "profile self or admin read" on public.profiles
 for select to authenticated using (id = auth.uid() or public.is_admin());
 drop policy if exists "profile self or admin update" on public.profiles;
-create policy "profile self or admin update" on public.profiles
-for update to authenticated using (id = auth.uid() or public.is_admin())
-with check (id = auth.uid() or public.is_admin());
+drop policy if exists "profile self or super admin update" on public.profiles;
+create policy "profile self or super admin update" on public.profiles
+for update to authenticated using (id = auth.uid() or public.is_super_admin())
+with check (id = auth.uid() or public.is_super_admin());
 
 -- Courses and lessons.
 drop policy if exists "published courses or admin" on public.courses;

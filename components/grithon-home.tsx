@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Atom, ArrowLeft, ArrowUpLeft, BookOpen, BrainCircuit, Check, ChevronLeft, CircleHelp, FlaskConical, GraduationCap, Layers3, Menu, PlayCircle, ShieldCheck, Sparkles, Target, TimerReset, Users, Video, X } from "lucide-react";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
+import MolarCalculator from "@/components/molar-calculator";
 
 const elements = [
   {s:"H",n:"هیدروژن",z:1,m:"۱٫۰۰۸",g:"نافلز",d:"سبک‌ترین عنصر جدول تناوبی؛ در ستاره‌ها و مولکول آب حضور دارد."},
@@ -63,7 +64,7 @@ export default function GrithonHome(){
   return <main>
     <header className="topbar"><div className="container" style={{display:"flex",alignItems:"center",justifyContent:"space-between",height:"100%"}}>
       <Link href="/" className="brand"><span className="brand-mark"><Atom size={25}/></span><span>گریتون شیمی<small>GRITHON SHIMI</small></span></Link>
-      <nav className="navlinks"><a href="#features">امکانات</a><a href="#academy">مسیر یادگیری</a><a href="#periodic">جدول تناوبی</a><a href="#pricing">اشتراک‌ها</a><a href="#support">پشتیبانی</a></nav>
+      <nav className="navlinks"><a href="#features">امکانات</a><a href="#academy">مسیر یادگیری</a><a href="#periodic">جدول تناوبی</a><a href="#calculator">محاسبه‌گر</a><a href="#pricing">اشتراک‌ها</a><a href="#support">پشتیبانی</a></nav>
       <div style={{display:"flex",gap:8}}><Link className="btn btn-outline mobile-menu" href="/login"><Menu size={17}/></Link><Link href="/login" className="btn btn-outline">ورود دانش‌آموز</Link><Link href="/dashboard" className="btn btn-primary">پنل من <ArrowLeft size={15}/></Link></div>
     </div></header>
     <section className="container hero">
@@ -97,6 +98,10 @@ export default function GrithonHome(){
       <div className="periodic-wrap"><div className="periodic-grid glass">{elements.map((e,i)=><button onClick={()=>setSelected(i)} className={"element "+(selected===i?"active":"")} key={e.s}><small>{e.z}</small><b>{e.s}</b><em>{e.n}</em></button>)}</div>
         <aside className="element-info glass"><div><div className="kicker">ELEMENT / {String(el.z).padStart(2,"0")}</div><div className="symbol">{el.s}</div><h3>{el.n}</h3><p>{el.d}</p><span className="tag">{el.g}</span></div><div className="element-specs"><div className="spec"><small>عدد اتمی</small><b>{el.z}</b></div><div className="spec"><small>جرم اتمی نسبی</small><b>{el.m}</b></div></div></aside>
       </div>
+    </div></section>
+    <section className="section" id="calculator"><div className="container">
+      <div className="section-head"><div><div className="kicker">ابزار محاسباتی</div><h2>جرم مولی را در چند ثانیه حساب کن</h2><p className="section-desc">از فرمول‌های ساده تا ترکیب‌های دارای پرانتز؛ سهم هر عنصر را در جرم نهایی ببین و محاسباتت را سریع‌تر بررسی کن.</p></div><span className="tag">آزمایشگاه محاسباتی</span></div>
+      <MolarCalculator/>
     </div></section>
     <section className="section" id="pricing" style={{background:"linear-gradient(180deg,transparent,rgba(18,30,46,.55),transparent)"}}><div className="container">
       <div className="section-head"><div><div className="kicker">پلن‌های عضویت</div><h2>با مسیر خودت جلو برو</h2><p className="section-desc">اشتراک‌ها قابل مدیریت‌اند و پس از اتصال درگاه، پرداخت و فعال‌سازی به‌صورت خودکار ثبت می‌شود.</p></div></div>
