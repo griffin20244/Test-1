@@ -211,12 +211,12 @@ grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.courses to authenticated;
 grant select, insert, update, delete on public.lessons to authenticated;
 grant insert, update, delete on public.questions to authenticated;
-grant select (id, created_by, topic, grade, difficulty, question_text, options, explanation, created_at)
+grant select (id, created_by, topic, grade, difficulty, question_text, options, created_at)
   on public.questions to authenticated;
 
 -- Public-facing question view intentionally omits the answer key.
 create or replace view public.questions_public with (security_invoker = true) as
-select id, created_by, topic, grade, difficulty, question_text, options, explanation, created_at
+select id, created_by, topic, grade, difficulty, question_text, options, created_at
 from public.questions;
 grant select on public.questions_public to authenticated;
 grant select, insert, update on public.support_tickets to authenticated;

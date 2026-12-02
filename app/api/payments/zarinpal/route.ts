@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
     const body = await request.json() as { planId?: string };
     const planId = body.planId as PaidPlanId;
-    if (!(planId in plans)) return NextResponse.json({ error: "پلن انتخاب‌شده معتبر نیست." }, { status: 400 });
+    if (!Object.prototype.hasOwnProperty.call(plans, planId)) return NextResponse.json({ error: "پلن انتخاب‌شده معتبر نیست." }, { status: 400 });
     const plan = plans[planId];
     const amountRial = plan.amountToman * 10;
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });

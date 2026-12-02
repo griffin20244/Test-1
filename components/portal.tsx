@@ -173,7 +173,7 @@ export default function Portal(){
         <div className="stat-card"><small>دوره‌های در دسترس</small><b>{courses.length.toLocaleString("fa-IR")}</b><span className="tag">آموزش</span></div>
         <div className="stat-card"><small>سؤال‌های بانک</small><b>{questions.length.toLocaleString("fa-IR")}</b><span className="tag">تمرین</span></div>
         <div className="stat-card"><small>درخواست‌های پشتیبانی</small><b>{tickets.filter(t=>t.status!=="closed").length.toLocaleString("fa-IR")}</b><span className="tag">ارتباط</span></div>
-        <div className="stat-card"><small>وضعیت اشتراک</small><b style={{fontSize:16}}>{subscription?.status==="active"?"فعال":"رایگان"}</b><span className="tag">عضویت</span></div>
+        <div className="stat-card"><small>وضعیت اشتراک</small><b style={{fontSize:16}}>{subscription?.status==="active"&&new Date(subscription.ends_at)>new Date()?"فعال":subscription?"منقضی":"رایگان"}</b><span className="tag">عضویت</span></div>
       </div>
       <div className="portal-panel"><h3>شروع سریع</h3><div className="path-grid">
         <button className="path-card glass" onClick={()=>setTab("courses")} style={{textAlign:"right",color:"inherit",cursor:"pointer"}}><BookOpen color="#63f5c2"/><h3>ادامه آموزش</h3><p>دوره‌ها و درس‌های منتشرشده را ببین.</p></button>
